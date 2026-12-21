@@ -3,7 +3,7 @@
 ## 1. База для рейтинга (D1)
 1. Cloudflare → Workers & Pages → D1 → Create database → имя `cloutscore`.
 2. Откройте базу → Console → вставьте содержимое `schema.sql` → Execute.
-3. Скопируйте Database ID и впишите его в `wrangler.toml` вместо `PUT-YOUR-D1-DATABASE-ID-HERE`.
+3. Файл wrangler.toml не нужен: базу подключаем кнопками в панели Pages (см. ниже).
 
 ## 2. Сайт
 1. Workers & Pages → Create → Pages → загрузите эту папку целиком (или подключите GitHub-репозиторий с ней).
