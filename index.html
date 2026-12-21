@@ -184,6 +184,9 @@ input.filled,select.filled{border-color:var(--ink);box-shadow:0 0 0 3px var(--so
 .shot{position:relative;aspect-ratio:4/3;border-radius:12px;background:var(--soft);border:1px solid var(--line);overflow:hidden;display:grid;place-items:center;text-align:center;padding:8px;font-size:13px;line-height:1.35;color:var(--mute)}
 .shot img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .shot button{position:absolute;top:6px;right:6px;width:28px;height:28px;border:0;border-radius:50%;background:var(--btn);color:var(--btnink);cursor:pointer;font-weight:700}
+.per{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px 16px;margin-top:16px}
+.per .hint{font-size:14px;color:var(--mute);text-align:center;margin:0}
+.per .seg{width:min(240px,100%)}
 .want{list-style:none;padding:0;margin:18px 0 0;display:grid;grid-template-columns:repeat(3,auto);justify-content:center;gap:8px 28px}
 .want li{font-size:15px;display:flex;gap:10px;align-items:flex-start}
 .want li::before{content:"";flex:none;width:6px;height:6px;margin-top:10px;border-radius:50%;background:var(--ink)}
@@ -203,11 +206,16 @@ input.filled,select.filled{border-color:var(--ink);box-shadow:0 0 0 3px var(--so
       <div class="sec"><b data-t="period">Last 28 days</b><span class="hint" data-t="periodHint">from your X analytics</span></div>
       <div class="grid">
         <div><label for="m-imp" data-t="fImp">Impressions</label><input id="m-imp" inputmode="numeric" value="30,000,000,000"></div>
-        <div><label for="m-posts" data-t="fPosts">Posts</label><input id="m-posts" inputmode="numeric" value="1,540"></div>
-        <div><label for="m-likes" data-t="fLikes">Avg likes per post</label><input id="m-likes" inputmode="numeric" value="25,000"></div>
-        <div><label for="m-rep" data-t="fRep">Avg replies per post</label><input id="m-rep" inputmode="numeric" value="3,000"></div>
-        <div><label for="m-rt" data-t="fRt">Avg reposts per post</label><input id="m-rt" inputmode="numeric" value="4,000"></div>
-        <div><label for="m-new" data-t="fNew">New followers</label><input id="m-new" inputmode="numeric" value="400,000"></div>
+        <div><label for="m-er" data-t="fEr">Engagement rate (%)</label><input id="m-er" inputmode="decimal" value="1.1"></div>
+        <div><label for="m-eng" data-t="fEng">Engagements</label><input id="m-eng" inputmode="numeric" value="330,000,000"></div>
+        <div><label for="m-vis" data-t="fVis">Profile visits</label><input id="m-vis" inputmode="numeric" value="60,000,000"></div>
+        <div><label for="m-rep" data-t="fRep">Replies</label><input id="m-rep" inputmode="numeric" value="38,000,000"></div>
+        <div><label for="m-likes" data-t="fLikes">Likes</label><input id="m-likes" inputmode="numeric" value="220,000,000"></div>
+        <div><label for="m-rt" data-t="fRt">Reposts</label><input id="m-rt" inputmode="numeric" value="24,000,000"></div>
+        <div><label for="m-bm" data-t="fBm">Bookmarks</label><input id="m-bm" inputmode="numeric" value="30,000,000"></div>
+        <div><label for="m-sh" data-t="fSh">Shares</label><input id="m-sh" inputmode="numeric" value="8,000,000"></div>
+        <div><label for="m-posts" data-t="fPosts">Posts (optional)</label><input id="m-posts" inputmode="numeric" value="1,540"></div>
+        <div><label for="m-new" data-t="fNew">New followers (optional)</label><input id="m-new" inputmode="numeric" value="400,000"></div>
       </div>
       <p class="err" id="errStats" role="alert" hidden></p>
       <button class="go glow" type="submit" data-t="go">Check my significance</button>
@@ -224,6 +232,7 @@ input.filled,select.filled{border-color:var(--ink);box-shadow:0 0 0 3px var(--so
       </label>
       <input type="file" id="f-file" accept="image/png,image/jpeg,image/webp" multiple hidden>
       <div class="shots" id="shots"></div>
+      <div class="per"><span class="hint" data-t="perQ">If you upload only 1 analytics screenshot, it shows:</span><div class="seg"><input type="radio" name="per" id="per-28" checked><label for="per-28" data-t="p28">28 days</label><input type="radio" name="per" id="per-7"><label for="per-7" data-t="p7">7 days</label></div></div>
       <ul class="want" id="want"></ul>
       <p class="err" id="shotsMsg" role="status" hidden></p>
       <button class="go glow" type="submit" id="goShots" data-t="go">Check my significance</button>
@@ -498,8 +507,9 @@ function readInput(){
   const age = $("#m-age").selectedIndex - 1, niche = $("#m-niche").selectedIndex - 1;
   return {
     handle: $("#m-handle").value.trim().replace(/^@+/, ""),
-    followers: n("m-fol"), following: n("m-ing"), impressions: n("m-imp"), posts: n("m-posts"),
-    likes: n("m-likes"), replies: n("m-rep"), reposts: n("m-rt"), newFollowers: n("m-new"),
+    followers: n("m-fol"), following: n("m-ing"), impressions: n("m-imp"), erPct: n("m-er"), engagements: n("m-eng"),
+    visits: n("m-vis"), replies: n("m-rep"), likes: n("m-likes"), reposts: n("m-rt"), bookmarks: n("m-bm"), shares: n("m-sh"),
+    posts: n("m-posts"), newFollowers: n("m-new"),
     age: age >= 0 ? age : null, niche: niche >= 0 ? niche : null,
     verified: $("#ver-y").checked ? true : $("#ver-n").checked ? false : null
   };
@@ -509,10 +519,13 @@ function readInput(){
 function why(k){
   const s = S(), m = R.metrics, d = IN;
   if (R.areas[k] == null) return s[{reach:"reachNo", engagement:"engNo", consistency:"consNo", growth:"growthNo"}[k] || "reachNo"];
-  if (k === "reach") return tpl(s.reach, {vpp: fN(m.vpp), pct: m.reachRatio != null ? fPct(m.reachRatio) : "—", imp: fN(d.impressions)});
+  if (k === "reach") {
+    const base = m.vpp != null ? tpl(s.reach, {imp: fN(d.impressions), ipf: fN(m.ipf), vpp: fN(m.vpp)}) : tpl(s.reachImp, {imp: fN(d.impressions), ipf: fN(m.ipf)});
+    return base + (m.visRate != null ? " " + tpl(s.reachVis, {vis: fN(d.visits), vr: fPct(m.visRate / 100)}) : "");
+  }
   if (k === "engagement") {
     if (m.er == null) return tpl(s.engNoViews, {inter: fN(m.inter)});
-    return tpl(s.eng, {er: fPct(m.er)}) + (m.rpl != null ? " " + tpl(s.engRpl, {rpl: fN(m.rpl)}) : "");
+    return tpl(s.eng, {er: fPct(m.er)}) + (m.rpl != null ? " " + tpl(s.engRpl, {rpl: fN(m.rpl)}) : "") + (m.sv != null ? " " + tpl(s.engSave, {sv: fPct(m.sv)}) : "");
   }
   if (k === "authority") {
     const parts = [m.ratio != null ? tpl(s.authA, {fol: fN(d.followers), ratio: fN(m.ratio)}) : tpl(s.authF, {fol: fN(d.followers)})];
@@ -521,7 +534,13 @@ function why(k){
     return parts.join(" ");
   }
   if (k === "consistency") return tpl(s.cons, {posts: fN(d.posts), pd: fN(m.pd)});
-  if (k === "growth") return m.g != null ? tpl(s.growth, {new: fN(d.newFollowers), g: fPct(m.g)}) : tpl(s.growth, {new: fN(d.newFollowers), g: "—"});
+  if (k === "growth") {
+    const parts = [];
+    if (m.vf != null) parts.push(tpl(s.growthVis, {vis: fN(d.visits), g: fPct(m.vf)}));
+    else if (d.visits != null) parts.push(tpl(s.growthVis, {vis: fN(d.visits), g: "—"}));
+    if (d.newFollowers != null) parts.push(tpl(s.growth, {new: fN(d.newFollowers), g: m.g != null ? fPct(m.g) : "—"}));
+    return parts.join(" ");
+  }
 }
 function tips(){
   const s = S(), weak = R.measured.slice().reverse(), out = [];
@@ -590,7 +609,7 @@ $("#reset").addEventListener("click", () => {
     el.dispatchEvent(new Event("input", {bubbles:true}));
   }
   for (const sel of $("#p-stats").querySelectorAll("select")) { sel.selectedIndex = 0; sel.dispatchEvent(new Event("input", {bubbles:true})); }
-  $("#noteStats").hidden = true; $("#result").hidden = true; $("#errStats").hidden = true; R = null; totals = null; for (const el of document.querySelectorAll(".filled")) el.classList.remove("filled");
+  $("#noteStats").hidden = true; $("#result").hidden = true; $("#errStats").hidden = true; R = null; for (const el of document.querySelectorAll(".filled")) el.classList.remove("filled");
   $("#m-handle").focus();
 });
 
@@ -659,14 +678,14 @@ function runCheck(){
   IN = d; R = r; showResult(); joinState(); return true;
 }
 $("#p-stats").addEventListener("submit", e => { e.preventDefault(); runCheck(); });
-for (const id of ["m-fol","m-ing","m-imp","m-posts","m-likes","m-rep","m-rt","m-new"]) $("#"+id).addEventListener("input", () => { $("#errStats").hidden = true; });
+for (const id of ["m-fol","m-ing","m-imp","m-er","m-eng","m-vis","m-rep","m-likes","m-rt","m-bm","m-sh","m-posts","m-new"]) $("#"+id).addEventListener("input", () => { $("#errStats").hidden = true; });
 
 /* ---------- screenshots: read in the browser, numbers go into the form ---------- */
 function shotsMsg(text, bad){ const m = $("#shotsMsg"); m.textContent = text; m.className = "err" + (bad ? " bad" : ""); m.hidden = false; }
 const ageIndex = mo => mo == null ? null : mo < 1 ? 0 : mo < 3 ? 1 : mo < 6 ? 2 : mo < 12 ? 3 : mo < 24 ? 4 : mo < 36 ? 5 : mo < 60 ? 6 : mo < 120 ? 7 : 8;
 const OCR_LANG = {"en":"eng","fr":"fra","es":"spa","pt-BR":"por","ja":"jpn","zh-CN":"chi_sim","ko":"kor","hi":"hin","ru":"rus","uk":"ukr"};
 const abs = p => new URL(p, location.href).href;
-let ocrLib = null, totals = null;
+let ocrLib = null;
 function loadLib(){
   if (window.Tesseract) return Promise.resolve();
   if (ocrLib) return ocrLib;
@@ -690,14 +709,6 @@ async function prep(file){
   return c;
 }
 function setVal(id, v){ const el = $("#" + id); el.value = v == null ? "" : nf({maximumFractionDigits: v < 100 ? 1 : 0}).format(Math.round(v * 10) / 10); el.classList.toggle("filled", v != null); el.dispatchEvent(new Event("input", {bubbles: true})); }
-function averages(){
-  if (!totals) return;
-  const p = SC.parseNum($("#m-posts").value);
-  if (!(p > 0)) return;
-  for (const [id, t] of [["m-likes", totals.likes], ["m-rep", totals.replies], ["m-rt", totals.reposts]])
-    if (t != null && !$("#" + id).value.trim()) setVal(id, t / p);
-}
-$("#m-posts").addEventListener("change", averages);
 $("#p-shots").addEventListener("submit", async e => {
   e.preventDefault();
   if (!files.length) return shotsMsg(S().shotsAdd, true);
@@ -719,18 +730,22 @@ $("#p-shots").addEventListener("submit", async e => {
     const r = XC_OCR.parse(imgs, SC.parseNum);
     if (!r.found) { shotsMsg(S().ocrNone, true); return; }
     /* fill the form; what wasn't found stays empty for the person to add */
+    /* one analytics screenshot that covers 7 days: the totals times 4 give 28 days (the rate stays as it is) */
+    const x4 = r.analyticsCount === 1 && $("#per-7").checked;
+    if (x4) for (const k of ["impressions","engagements","visits","replies","likes","reposts","bookmarks","shares","newFollowers"]) if (r[k] != null) r[k] *= 4;
     $("#reset").click();
     $("#m-handle").value = r.handle || "";
     setVal("m-fol", r.followers); setVal("m-ing", r.following); setVal("m-imp", r.impressions);
+    setVal("m-er", r.erPct); setVal("m-eng", r.engagements); setVal("m-vis", r.visits);
+    setVal("m-rep", r.replies); setVal("m-likes", r.likes); setVal("m-rt", r.reposts); setVal("m-bm", r.bookmarks); setVal("m-sh", r.shares);
     setVal("m-posts", r.posts); setVal("m-new", r.newFollowers);
-    totals = {likes: r.likesTotal, replies: r.repliesTotal, reposts: r.repostsTotal};
-    averages();
     const ai = ageIndex(r.ageMonths); $("#m-age").selectedIndex = ai == null ? 0 : ai + 1; $("#m-age").classList.toggle("filled", ai != null);
     $("#shotsMsg").hidden = true;
     shotsSnap = snapNow();
     setMode("b-stats", true);
     const note = $("#noteStats");
-    note.textContent = tpl(S().ocrDone, {n: r.found}) + (r.postsEstimated ? " " + S().ocrPostsEst : r.posts == null && (r.likesTotal || r.repliesTotal) ? " " + S().ocrPosts : "");
+    note.textContent = tpl(S().ocrDone, {n: r.found}) + (r.postsEstimated ? " " + S().ocrPostsEst : r.posts == null && r.impressions != null ? " " + S().ocrPosts : "")
+      + (x4 ? " " + S().ocrX4 : "") + (r.filledFromOther.length ? " " + S().ocrFill : "") + (r.fixed.length ? " " + S().ocrFix : "");
     note.hidden = false; note.classList.add("ocrnote");
     setTimeout(() => $("#f-stats").scrollIntoView({behavior: "smooth", block: "start"}), 150);
   } catch (err) {

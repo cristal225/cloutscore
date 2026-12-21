@@ -40,11 +40,15 @@ const has = v => v != null && isFinite(v);
 /* x = log10(value) */
 const C = {
   imp28:   [[3,5],[4,18],[5,35],[6,52],[7,67],[8,80],[9,90],[10,97],[10.5,100]],      // impressions in 28 days
-  reachR:  [[-2,10],[-1.3,30],[-1,45],[-0.5,65],[0,85],[0.5,95],[1,100]],              // views per post / followers
-  erPct:   [[-1.3,10],[-0.7,28],[-0.3,45],[0,58],[0.3,72],[0.6,85],[0.9,95],[1.18,100]],// engagement per view, %
-  engAbs:  [[0,5],[1,30],[2,55],[3,75],[4,90],[5,100]],                                // interactions per post
+  impF:    [[-1,10],[0,25],[0.5,40],[1,55],[1.5,70],[2,85],[2.5,95],[3,100]],           // impressions in 28 days per follower
+  visRate: [[-2,10],[-1,35],[-0.5,55],[0,72],[0.5,88],[1,100]],                          // profile visits per 100 impressions
+  erPct:   [[-1.3,10],[-0.7,28],[-0.3,45],[0,58],[0.3,72],[0.6,85],[0.9,95],[1.18,100]],// engagement rate, %
+  engAbs:  [[1,5],[2,25],[3,50],[3.5,64],[4,76],[5,90],[6,100]],                        // engagements in 28 days
+  save:    [[0,25],[0.1,45],[0.25,70],[0.4,90],[0.55,100]],                              // bookmarks + shares as a share of all interactions
   fol:     [[0,0],[2,12],[3,28],[4,45],[5,62],[6,76],[7,87],[8,96],[8.4,100]],          // followers
   ratio:   [[-1,5],[0,30],[1,60],[2,80],[3,92],[4,100]],                                // followers / following
+  visF:    [[-1,10],[-0.3,30],[0,45],[0.3,62],[0.7,78],[1,88],[1.5,98],[2,100]],       // profile visits per 100 followers
+  visAbs:  [[0,0],[1,10],[2,30],[3,50],[4,68],[5,85],[6,100]],                          // profile visits in 28 days
   grPct:   [[-2,5],[-1,20],[-0.3,40],[0,50],[0.48,65],[0.9,80],[1.3,92],[1.7,100]],     // new followers / followers, %
   grAbs:   [[0,0],[1,10],[2,30],[3,50],[4,65],[5,80],[6,95],[6.5,100]]                  // new followers
 };
@@ -59,29 +63,48 @@ const CPM = [[8,16],[10,20],[8,16],[8,16],[12,25],[10,22],[6,12],[4,8],[6,12],[6
 const WEIGHTS = {reach:.30, authority:.30, engagement:.20, consistency:.10, growth:.10};
 const TIERS = [22,36,48,60,72,85]; // score thresholds -> tier index 0..6
 
-function compute(d){
-  const F = d.followers, G = d.following, I = d.impressions, P = d.posts,
-        L = d.likes, R = d.replies, RP = d.reposts, N = d.newFollowers;
-  const vpp = has(I) && has(P) && P > 0 ? I / P : null;               // views per post
-  const inter = has(L) ? L + (R || 0) + (RP || 0) : null;              // interactions per post
-  const a = {}, m = {vpp, inter};
+/* weighted mean of the parts that exist: [[value|null, weight], ...] -> number or null */
+function mix(parts){
+  let w = 0, s = 0;
+  for (const [v, k] of parts) if (v != null) { w += k; s += k * v; }
+  return w ? s / w : null;
+}
 
-  // Reach: mostly absolute 28-day impressions, partly views per post relative to followers
+/* d: the 28-day numbers from X analytics (totals, not per post)
+   impressions, erPct (engagement rate in %), engagements, visits (profile visits), replies, likes, reposts,
+   bookmarks, shares; optional posts and newFollowers; plus followers, following, age, niche, verified */
+function compute(d){
+  const F = d.followers, G = d.following, I = d.impressions, P = d.posts, N = d.newFollowers, V = d.visits,
+        L = d.likes, R = d.replies, RP = d.reposts, B = d.bookmarks, SH = d.shares;
+  const parts = [L, R, RP, B, SH];
+  const sum = parts.some(has) ? parts.reduce((t, v) => t + (has(v) ? v : 0), 0) : null;   // what the cards add up to
+  const E = has(d.engagements) ? d.engagements : (sum != null && sum > 0 ? sum : null);   // engagements
+  const ER = has(d.erPct) ? d.erPct : (has(E) && has(I) && I > 0 ? 100 * E / I : null);   // engagement rate, %
+  const vpp = has(I) && has(P) && P > 0 ? I / P : null;                                    // views per post
+  const a = {}, m = {vpp, inter: E, er: ER != null ? ER / 100 : null};
+
+  // Reach: impressions in 28 days, impressions per follower, and how many viewers open the profile
   if (has(I) && I > 0) {
-    const abs = curve(lg(I), C.imp28);
-    if (vpp != null && F > 0) { m.reachRatio = vpp / F; a.reach = .8 * abs + .2 * curve(lg(m.reachRatio), C.reachR); }
-    else a.reach = abs;
+    m.ipf = has(F) && F > 0 ? I / F : null;
+    m.reachRatio = vpp != null && has(F) && F > 0 ? vpp / F : null;
+    m.visRate = has(V) ? 100 * V / I : null;
+    a.reach = mix([[curve(lg(I), C.imp28), .65],
+                   [m.ipf != null ? curve(lg(m.ipf), C.impF) : null, .2],
+                   [m.visRate != null ? curve(lg(Math.max(m.visRate, .001)), C.visRate) : null, .15]]);
   } else a.reach = null;
 
-  // Engagement: rate per view, reply quality, absolute interactions per post
-  if (inter != null && vpp != null && vpp > 0) {
-    m.er = inter / vpp;
-    const rq = L > 0 && has(R) ? curve(R / L, RQ) : 50;
-    m.rpl = L > 0 && has(R) ? 100 * R / L : null;
-    a.engagement = .5 * curve(lg(100 * m.er), C.erPct) + .15 * rq + .35 * curve(lg(Math.max(inter, 1)), C.engAbs);
-  } else if (inter != null && F > 0) {           // no impressions: judge against followers instead
-    m.er = null;
-    a.engagement = .5 * curve(lg(100 * inter / F * 10), C.erPct) + .5 * curve(lg(Math.max(inter, 1)), C.engAbs);
+  // Engagement: the rate, the volume, replies against likes, and how much is bookmarked or shared
+  if (ER != null || E != null) {
+    const rq = has(L) && L > 0 && has(R) ? curve(R / L, RQ) : null;
+    m.rpl = has(L) && L > 0 && has(R) ? 100 * R / L : null;
+    const keep = has(B) || has(SH) ? (B || 0) + (SH || 0) : null;
+    m.sv = keep != null && sum > 0 ? keep / sum : null;
+    // no rate and no impressions: judge the volume against followers (15% of followers counts like a 1% rate)
+    const rate = ER != null ? ER : (has(E) && has(F) && F > 0 ? 100 * E / F / 15 : null);
+    a.engagement = mix([[rate != null ? curve(lg(Math.max(rate, .001)), C.erPct) : null, .40],
+                        [has(E) ? curve(lg(Math.max(E, 1)), C.engAbs) : null, .25],
+                        [rq, .15],
+                        [m.sv != null ? curve(m.sv, C.save) : null, .20]]);
   } else a.engagement = null;
 
   // Authority: audience size, follower ratio, age, verification
@@ -96,12 +119,17 @@ function compute(d){
   // Consistency: posts per day over 28 days
   if (has(P)) { m.pd = P / 28; a.consistency = curve(m.pd, PD); } else a.consistency = null;
 
-  // Growth: new followers as a share of the audience, and in absolute terms
+  // Growth: people opening your profile, and new followers when you give them
+  let gv = null, gn = null;
+  if (has(V) && has(F) && F > 0) {
+    m.vf = V / F;
+    gv = .5 * curve(lg(Math.max(100 * m.vf, .001)), C.visF) + .5 * curve(lg(Math.max(V, 1)), C.visAbs);
+  } else if (has(V)) gv = curve(lg(Math.max(V, 1)), C.visAbs);
   if (has(N) && has(F) && F > 0) {
     m.g = N / F;
-    a.growth = .5 * curve(lg(Math.max(100 * m.g, .001)), C.grPct) + .5 * curve(lg(Math.max(N, 1)), C.grAbs);
-  } else if (has(N)) a.growth = curve(lg(Math.max(N, 1)), C.grAbs);
-  else a.growth = null;
+    gn = .5 * curve(lg(Math.max(100 * m.g, .001)), C.grPct) + .5 * curve(lg(Math.max(N, 1)), C.grAbs);
+  } else if (has(N)) gn = curve(lg(Math.max(N, 1)), C.grAbs);
+  a.growth = mix([[gv, 1], [gn, 1]]);
 
   for (const k in a) if (a[k] != null) a[k] = Math.round(clamp(a[k]));
 

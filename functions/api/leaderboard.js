@@ -30,8 +30,10 @@ export async function onRequestPost({ request, env }) {
   const input = {
     handle,
     followers: num(i.followers, 1e10), following: num(i.following, 1e8), impressions: num(i.impressions, 1e13),
-    posts: num(i.posts, 1e6), likes: num(i.likes, 1e9), replies: num(i.replies, 1e9), reposts: num(i.reposts, 1e9),
-    newFollowers: num(i.newFollowers, 1e10),
+    erPct: num(i.erPct, 100), engagements: num(i.engagements, 1e12), visits: num(i.visits, 1e11),
+    replies: num(i.replies, 1e11), likes: num(i.likes, 1e12), reposts: num(i.reposts, 1e11),
+    bookmarks: num(i.bookmarks, 1e11), shares: num(i.shares, 1e11),
+    posts: num(i.posts, 1e6), newFollowers: num(i.newFollowers, 1e10),
     age: i.age == null ? null : num(i.age, 8), niche: i.niche == null ? null : num(i.niche, 50),
     verified: i.verified === true ? true : i.verified === false ? false : null,
   };
