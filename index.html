@@ -423,7 +423,7 @@ details p{margin:0 0 22px;color:var(--mute)}
 </div>
 
 <style>
-.joinw [hidden]{display:none!important}
+.joinw[hidden],.joinw [hidden]{display:none!important}
 .joinw{display:flex;flex-direction:column;align-items:center;gap:8px;margin-top:12px}
 .joinw small{color:var(--mute);font-size:13px;text-align:center}
 .lbw{margin-top:28px;border:1px solid var(--line);border-radius:18px;overflow:hidden;background:var(--card)}
@@ -675,6 +675,7 @@ function runCheck(){
   $("#errStats").hidden = true;
   const r = SC.compute(d);
   if (!r) return false;
+  dropLink(); $(".joinw").hidden = false;
   IN = d; R = r; showResult(); joinState(); return true;
 }
 $("#p-stats").addEventListener("submit", e => { e.preventDefault(); runCheck(); });
@@ -757,7 +758,7 @@ $("#p-shots").addEventListener("submit", async e => {
 });
 for (const el of document.querySelectorAll("#p-stats input, #p-stats select")) el.addEventListener("input", e => { if (e.isTrusted) e.target.classList.remove("filled"); });
 
-$("#again").addEventListener("click", () => { $("#result").hidden = true; scrollTo({top:0, behavior:"smooth"}); });
+$("#again").addEventListener("click", () => { dropLink(); $("#result").hidden = true; scrollTo({top:0, behavior:"smooth"}); });
 
 /* ---------- sharing ---------- */
 const SITE = "https://cloutscore.site";
@@ -856,13 +857,44 @@ $("#save").addEventListener("click", async () => {
   $("#img").src = c.toDataURL("image/png"); $("#img").alt = S().tiers[R.tier]; $("#imgw").hidden = false;
   $("#imgw").scrollIntoView({behavior:"smooth", block:"center"});
 });
+/* ---------- a link to one result ----------
+   The numbers travel after the # of the link, so nothing is stored on the server and the page recomputes the same score.
+   Letters, digits, "_" and "-" only, so messengers and X keep the link whole. */
+const LINK_NUMS = ["followers","following","impressions","erPct","engagements","visits","replies","likes","reposts","bookmarks","shares","posts","newFollowers"];
+const linkK = k => k === "erPct" ? 1000 : 10;
+function resultLink(){
+  const h = /^[A-Za-z0-9_]{1,15}$/.test(IN.handle) ? IN.handle : "";
+  const nums = LINK_NUMS.map(k => IN[k] == null ? "" : Math.round(IN[k] * linkK(k)).toString(36));
+  return SITE + "/#r-" + [h, ...nums, IN.age ?? "", IN.niche ?? "", IN.verified == null ? "n" : IN.verified ? "y" : "x"].join("-");
+}
+function readLink(key){
+  const p = key.split("-");
+  if (p[0] !== "r" || p.length !== LINK_NUMS.length + 5) return null;
+  if (!/^[A-Za-z0-9_]{0,15}$/.test(p[1])) return null;
+  const d = {handle: p[1]};
+  for (let i = 0; i < LINK_NUMS.length; i++) {
+    const v = p[i + 2], k = LINK_NUMS[i];
+    if (!/^[0-9a-z]{0,11}$/.test(v)) return null;
+    d[k] = v === "" ? null : parseInt(v, 36) / linkK(k);
+  }
+  const idx = (v, len) => /^\d{1,2}$/.test(v) && +v < len ? +v : null, n = LINK_NUMS.length + 2;
+  d.age = idx(p[n], T().ages.length); d.niche = idx(p[n + 1], T().niches.length);
+  d.verified = p[n + 2] === "y" ? true : p[n + 2] === "x" ? false : null;
+  return d.followers > 0 ? d : null;
+}
+function openLink(key){
+  const d = readLink(key), r = d && SC.compute(d);
+  if (!r) return;
+  IN = d; R = r; showResult(); $(".joinw").hidden = true;   /* someone else's result can't join the leaderboard */
+}
+const dropLink = () => { if (location.hash.startsWith("#r-")) history.replaceState(null, "", location.pathname + location.search); };
 $("#share").addEventListener("click", async () => {
   if (!R) return;
-  const txt = fill(T().postText);
-  if (!window.claude && navigator.share && matchMedia("(pointer: coarse)").matches) {   /* phones: the system share sheet */
-    try { await navigator.share({text: txt}); return; } catch (e) { if (e && e.name === "AbortError") return; }
-  }
-  try { await navigator.clipboard.writeText(txt); toast(T().linkCopied); } catch { toast(SITE); }
+  const url = resultLink();
+  try { await navigator.clipboard.writeText(url); toast(T().linkCopied); return; } catch {}
+  const a = document.createElement("textarea"); a.value = url; a.style.cssText = "position:fixed;opacity:0"; document.body.appendChild(a); a.select();
+  let ok = false; try { ok = document.execCommand("copy"); } catch {}
+  a.remove(); toast(ok ? T().linkCopied : url);
 });
 
 /* ---------- leaderboard ----------
@@ -935,6 +967,7 @@ function route(){
   for (const a of document.querySelectorAll(".nl")) a.getAttribute("href") === "#" + key ? a.setAttribute("aria-current","page") : a.removeAttribute("aria-current");
   scrollTo(0, 0);
   if (id === "v-lb") lbLoad();
+  if (key.startsWith("r-")) openLink(key);
 }
 apply();
 addEventListener("hashchange", route);
